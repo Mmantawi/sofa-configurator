@@ -126,6 +126,7 @@
     <section>
       <h3>Upholstery <em id="fabricName"></em></h3>
       <div class="chips" id="fabrics"></div>
+      <div class="swatches" id="colours"></div>
     </section>
     <section>
       <div class="btnrow">
@@ -152,7 +153,9 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 // A preset is a chain of modules from left to right, plus an optional piece in front.
 const PRODUCTS = {
   davinci: {
-    name: 'Da Vinci', url: 'model/davinci.glb', rotStep: 90, colour: 'Beige',
+    name: 'Da Vinci', url: 'model/davinci.glb', rotStep: 90,
+    // Upholstery colours: [name, material in the model file whose colour it uses]
+    colours: [['Beige', 'Fabric'], ['White', 'Metal'], ['Grey', 'Wood']],
     modules: {
       arm_right:  'Seat · arm on left',
       armless:    'Armless seat',
@@ -172,7 +175,8 @@ const PRODUCTS = {
     ],
   },
   bonbon: {
-    name: 'BonBon', url: 'model/bonbon.glb', rotStep: 15, colour: 'Beige',
+    name: 'BonBon', url: 'model/bonbon.glb', rotStep: 15,
+    colours: [['Beige', 'Fabric'], ['Brown', 'Table top'], ['Black', 'Legs']],
     modules: {
       end_long_l:   'Long end · left',
       end_long_r:   'Long end · right',
@@ -204,7 +208,7 @@ const FABRICS = {
   velvet:  { label: 'Velvet',  ns: 0.15, rough: 0.72, sheen: 0.6,  sheenRough: 0.35, repeat: 6 },
   leather: { label: 'Leather', ns: 0.4,  rough: 0.5,  sheen: 0.0,  sheenRough: 0.5,  repeat: 3, clearcoat: 0.15 },
 };
-const state = { fabric: 'linen' };
+const state = { fabric: 'linen', colour: 0 };   // colour = index into P().colours
 
 /* ---------------- Renderer / scene ---------------- */
 const canvas = document.getElementById('c');
@@ -359,17 +363,18 @@ function applyMaterials() {
   Object.assign(fabricMat, { normalMap: tex, roughness: f.rough, sheen: f.sheen, sheenRoughness: f.sheenRough,
     clearcoat: f.clearcoat || 0, clearcoatRoughness: 0.6 });
   fabricMat.normalScale.set(f.ns, f.ns);
-  const fileFabric = loaded[product]?.fileFabric;
-  if (fileFabric) { fabricMat.color.copy(fileFabric.color); fabricMat.sheenColor.copy(fileFabric.color); }
+  const cols = P().colours, [cName, cMat] = cols[state.colour] || cols[0];
+  const col = loaded[product]?.fileCols[cMat];
+  if (col) { fabricMat.color.copy(col); fabricMat.sheenColor.copy(col); }
   fabricMat.needsUpdate = true;
   const fn = document.getElementById('fabricName');   // texture + the colour from the model file
-  fn.textContent = fileFabric ? `${f.label} · ${P().colour}` : f.label;
+  fn.textContent = `${f.label} · ${cName}`;
   fn.style.setProperty('--sw', '#' + fabricMat.color.getHexString(THREE.SRGBColorSpace));
   saveSoon();
 }
 
 /* ---------------- Modules ---------------- */
-const loaded = {};          // product -> { protos, thumbs, fileFabric }
+const loaded = {};          // product -> { protos, thumbs, fileCols: material name -> colour from the file }
 let protos = {};            // type -> { obj, size, joints }  (current product)
 let selected = null;
 const DEG = Math.PI / 180;
@@ -708,12 +713,13 @@ let saveT;
 function saveSoon() { clearTimeout(saveT); saveT = setTimeout(save, 250); }
 function save() {
   const m = sofa.children.map(o => [o.userData.type, Math.round(o.position.x * 100), Math.round(o.position.z * 100), o.userData.rot]);
-  history.replaceState(null, '', '#' + btoa(JSON.stringify({ p: product, m, f: state.fabric })));
+  history.replaceState(null, '', '#' + btoa(JSON.stringify({ p: product, m, f: state.fabric, c: state.colour })));
 }
 function readHash() {
   try {
     const d = JSON.parse(atob(location.hash.slice(1)));
     if (FABRICS[d.f]) state.fabric = d.f;
+    if (Number.isInteger(d.c)) state.colour = d.c;
     return PRODUCTS[d.p] && Array.isArray(d.m) ? d : null;
   } catch { return null; }
 }
@@ -736,6 +742,17 @@ function buildPanel() {
     b.onclick = () => { if (id !== product) switchProduct(id); };
     prod.appendChild(b);
   }
+}
+// Colour swatches: only the colours that are in the product's model file
+function buildColours() {
+  const el = document.getElementById('colours'); el.innerHTML = '';
+  P().colours.forEach(([name, mat], i) => {
+    const c = loaded[product].fileCols[mat]; if (!c) return;
+    const b = document.createElement('button'); b.className = 'sw' + (i === state.colour ? ' on' : ''); b.title = name;
+    b.style.background = '#' + c.getHexString(THREE.SRGBColorSpace);
+    b.onclick = () => { state.colour = i; [...el.children].forEach(s => s.classList.toggle('on', s === b)); applyMaterials(); };
+    el.appendChild(b);
+  });
 }
 function buildPresets() {
   const pre = document.getElementById('presets'); pre.innerHTML = '';
@@ -799,29 +816,32 @@ const gltfLoader = new GLTFLoader().setDRACOLoader(draco);
 async function loadProduct(id) {
   if (loaded[id]) return loaded[id];
   const gltf = await gltfLoader.loadAsync(PRODUCTS[id].url, xhr => {
-    if (xhr.total) loadingEl.textContent = `Loading ${PRODUCTS[id].name}… ${Math.round(xhr.loaded / xhr.total * 100)}%`;
+    if (xhr.total) loadingEl.textContent = `Loading ${PRODUCTS[id].name}… ${Math.min(100, Math.round(xhr.loaded / xhr.total * 100))}%`;
   });
-  const pr = {}; let fileFabric = null;
+  const pr = {}, fileCols = {};
   for (const node of [...gltf.scene.children]) {
     node.position.set(0, 0, 0); node.rotation.set(0, 0, 0); node.updateMatrixWorld(true);
     node.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
-      if (o.material.name.startsWith('Fabric')) { fileFabric ??= o.material; o.material = fabricMat; }
+      fileCols[o.material.name.split('__')[0].replace(/\.\d+$/, '')]   // 'Wood__tmp.001' -> 'Wood'
+        ??= o.material.color.clone();
+      if (o.material.name.startsWith('Fabric')) o.material = fabricMat;
       else if (o.material.name.startsWith('Wood')) o.material = woodMat;
     });
     const joints = node.userData.joints ? JSON.parse(node.userData.joints) : null;
     pr[node.name] = { obj: node, size: new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()), joints,
                       footprint: computeFootprint(node) };
   }
-  return (loaded[id] = { protos: pr, fileFabric, thumbs: null });
+  return (loaded[id] = { protos: pr, fileCols, thumbs: null });
 }
 async function switchProduct(id, saved) {
   loadingEl.textContent = `Loading ${PRODUCTS[id].name}…`; loadingEl.classList.remove('done');
   try {
     const L = await loadProduct(id);
     product = id; protos = L.protos;
-    applyMaterials();
+    if (!saved) state.colour = 0;
+    applyMaterials(); buildColours();
     L.thumbs ??= makeThumbs(protos);
     select(null); sofa.clear();
     if (saved) for (const [t, x, z, r] of saved.m) addModule(t, x / 100, z / 100, +r || 0);

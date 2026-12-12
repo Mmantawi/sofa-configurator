@@ -38,3 +38,4 @@ No server code or database is needed. On a website, "Copy share link" saves the 
 - Upholstery textures: `FABRICS` near the top of the script (`repeat` = tiles per metre).
 - Collections, module names and ready-made layouts: `PRODUCTS` near the top of the script.
   A layout is a chain of modules from left to right; curved pieces connect at their joints automatically.
+- Upholstery colour swatches: `colours` in `PRODUCTS`. Each one uses the colour of a material in the model file.
