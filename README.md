@@ -1,4 +1,4 @@
-# Modular Sofa 3D configurator (Da Vinci + BonBon)
+# Sofa 3D configurator (Da Vinci, BonBon, Curved Sectional)
 
 ## Sending it to someone
 Send **`Sofa Configurator 3D.html`** (one file, about 3.1 MB, with both 3D models inside it).
@@ -21,6 +21,7 @@ No server code or database is needed. On a website, "Copy share link" saves the 
 - `index.html`: the configurator
 - `model/davinci.glb`: Da Vinci, 8 modules, Draco-compressed (0.63 MB, from an 8.8 MB FBX)
 - `model/bonbon.glb`: BonBon, 9 modules, simplified and compressed (1.67 MB, from a 13.5 MB GLB).
+- `model/curved.glb`: Curved Sectional, one piece with its own painted texture (370 KB, from a 12.9 MB GLB). Scaled to 75 cm high (373 × 267 cm); to change, re-run `blender-scripts/export_curved.py` with another height. Its source used meshopt compression, which Blender cannot open, so it was first re-saved uncompressed through three.js.
   Each curved module carries its joint edges (measured in Blender), so pieces snap together along the curve.
   The upholstered pieces have a dark dust cover underneath (added in Blender; the source shells were open).
 - `manifest.webmanifest`, `icon-192.png`, `icon-512.png`: let phones save the page as a home-screen app

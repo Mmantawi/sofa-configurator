@@ -91,7 +91,7 @@
   <div id="stage">
     <canvas id="c" tabindex="0"></canvas>
     <div id="topbar">
-      <div class="title"><b id="title">Da Vinci</b><span>Modular Sofa · Design your own</span></div>
+      <div class="title"><b id="title">Da Vinci</b><span id="subtitle">Modular Sofa · Design your own</span></div>
       <div id="dims">–</div>
     </div>
     <div id="toolbar" hidden>
@@ -123,7 +123,7 @@
       <h3>Add modules <em id="count"></em></h3>
       <div class="grid" id="catalog"></div>
     </section>
-    <section>
+    <section id="upholstery">
       <h3>Upholstery <em id="fabricName"></em></h3>
       <div class="chips" id="fabrics"></div>
       <div class="swatches" id="colours"></div>
@@ -196,6 +196,13 @@ const PRODUCTS = {
       { name: 'Curve with table', chain: ['end_long_l', 'armless', 'coffee_table', 'armless', 'end_long_r'] },
       { name: 'Sofa + pouf',     chain: ['curved_sofa'], front: ['pouf', 'center'] },
     ],
+  },
+  curved: {
+    // One piece; its colours are painted into the model's own texture, so there are no upholstery choices
+    name: 'Curved Sectional', url: 'model/curved.glb', rotStep: 15, fixedFinish: true,
+    colours: [],
+    modules: { curved_sectional: 'Curved sectional (one piece)' },
+    presets: [{ name: 'Curved sectional', chain: ['curved_sectional'] }],
   },
 };
 let product = 'davinci';
@@ -363,7 +370,8 @@ function applyMaterials() {
   Object.assign(fabricMat, { normalMap: tex, roughness: f.rough, sheen: f.sheen, sheenRoughness: f.sheenRough,
     clearcoat: f.clearcoat || 0, clearcoatRoughness: 0.6 });
   fabricMat.normalScale.set(f.ns, f.ns);
-  const cols = P().colours, [cName, cMat] = cols[state.colour] || cols[0];
+  document.getElementById('upholstery').hidden = !!P().fixedFinish;
+  const cols = P().colours, [cName, cMat] = cols[state.colour] || cols[0] || [];
   const col = loaded[product]?.fileCols[cMat];
   if (col) { fabricMat.color.copy(col); fabricMat.sheenColor.copy(col); }
   fabricMat.needsUpdate = true;
@@ -847,7 +855,8 @@ async function switchProduct(id, saved) {
     if (saved) for (const [t, x, z, r] of saved.m) addModule(t, x / 100, z / 100, +r || 0);
     if (!sofa.children.length) loadPreset(P().presets[0]);
     document.getElementById('title').textContent = P().name;
-    document.title = `${P().name} Modular Sofa · 3D Configurator`;
+    document.getElementById('subtitle').textContent = P().fixedFinish ? 'Sectional sofa · Explore in 3D' : 'Modular Sofa · Design your own';
+    document.title = `${P().name}${P().fixedFinish ? "" : " Modular Sofa"} · 3D Configurator`;
     document.querySelectorAll('#products .chip').forEach(c => c.classList.toggle('on', c.dataset.id === id));
     buildPresets(); buildCatalog(L.thumbs);
     changed(); frameAll();
