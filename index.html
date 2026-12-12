@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Da Vinci Modular Sofa · 3D Configurator</title>
+<!-- web-app --><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#efebe5">
+<style>
+  :root {
+    --bg: #efebe5; --panel: #fbfaf8; --ink: #1f1c19; --muted: #7a726a; --line: #e4ded6;
+    --accent: #b8693a; --accent-soft: #f3e6dc; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; height: 100vh; }
+  #stage { position: relative; flex: 1; min-width: 0; }
+  #c { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+  #topbar { position: absolute; top: 18px; left: 22px; right: 22px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+  .title { font-size: 22px; letter-spacing: -0.01em; }
+  .title b { font-weight: 600; }
+  .title span { display: block; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  #dims { background: rgba(255,255,255,0.8); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #hint { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--muted); background: rgba(255,255,255,0.7); padding: 5px 12px; border-radius: 999px; white-space: nowrap; }
+  #viewbtns { position: absolute; top: 58px; right: 22px; display: flex; gap: 6px; }
+  #toolbar { position: absolute; display: flex; gap: 2px; padding: 4px; background: var(--ink); border-radius: 999px; transform: translate(-50%, calc(-100% - 14px)); box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+  #toolbar[hidden], #flypad[hidden] { display: none; }
+  /* on-screen move buttons for free move (phones and tablets have no keyboard) */
+  #flypad { position: absolute; left: 16px; bottom: 16px; display: grid; gap: 6px; grid-template-columns: repeat(3, 48px) 14px 56px; grid-template-rows: repeat(2, 48px);
+    grid-template-areas: '. f . . u' 'l b r . d'; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #flypad button { border: 1px solid var(--line); background: rgba(255,255,255,0.88); border-radius: 12px; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; touch-action: none; }
+  #flypad button:active, #flypad button.on { background: var(--ink); color: #fff; }
+  #toolbar button { width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; }
+  #toolbar button:hover { background: rgba(255,255,255,0.14); }
+  #toolbar svg { width: 18px; height: 18px; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); font-size: 15px; color: var(--muted); transition: opacity .4s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+
+  #panel { width: 340px; flex-shrink: 0; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 8px 20px 24px; }
+  section { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  h3 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  #fabricName::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--sw); margin-right: 6px; vertical-align: -1px; box-shadow: 0 0 0 1px var(--line); }
+  h3 em { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 500; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; padding: 6px 6px 8px; cursor: pointer; text-align: left; font: inherit; color: inherit; transition: border-color .15s, transform .15s; }
+  .card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .card img { width: 100%; aspect-ratio: 11/8; object-fit: contain; display: block; background: #f6f3ef; border-radius: 6px; }
+  .card b { display: block; font-size: 12.5px; font-weight: 600; margin-top: 6px; line-height: 1.25; }
+  .card small { color: var(--muted); font-size: 11.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); }
+  .chip:hover { border-color: var(--accent); }
+  .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .sw { width: 30px; height: 30px; border-radius: 999px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; }
+  .sw.on { box-shadow: 0 0 0 2px var(--ink); }
+  .sw.custom { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+  .sw.custom input { position: absolute; inset: -6px; opacity: 0; cursor: pointer; }
+  .btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 9px 10px; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); }
+  .btn:hover { border-color: var(--ink); }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.small { padding: 6px 10px; font-size: 12px; background: rgba(255,255,255,0.85); }
+  .btn.small.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 20px); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13px; opacity: 0; transition: .25s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 820px) {
+    #app { flex-direction: column; height: auto; }
+    #stage { height: 62vh; flex: none; }
+    #panel { width: 100%; border-left: 0; border-top: 1px solid var(--line); }
+    #hint { display: none; }
+    #topbar { top: 12px; left: 14px; right: 14px; gap: 8px; }
+    .title { font-size: 18px; } .title span { font-size: 10px; letter-spacing: 0.1em; }
+    #dims { font-size: 11.5px; padding: 4px 10px; white-space: nowrap; }
+    #viewbtns { top: auto; bottom: 14px; right: 14px; flex-direction: column; align-items: flex-end; }
+    #flypad { left: 12px; bottom: 12px; gap: 5px; grid-template-columns: repeat(3, 42px) 8px 50px; grid-template-rows: repeat(2, 42px); }
+    .grid { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="c" tabindex="0"></canvas>
+    <div id="topbar">
+      <div class="title"><b id="title">Da Vinci</b><span>Modular Sofa · Design your own</span></div>
+      <div id="dims">–</div>
+    </div>
+    <div id="toolbar" hidden>
+      <button data-act="rotl" title="Rotate left (Shift+R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/></svg></button>
+      <button data-act="rotr" title="Rotate right (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
+      <button data-act="dup" title="Duplicate (Ctrl+D)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/></svg></button>
+      <button data-act="del" title="Remove (Delete)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    </div>
+    <div id="hint">Drag a module to move it · R to rotate · Delete to remove · Drag empty space to orbit</div>
+    <div id="viewbtns"><button class="btn small" id="fly" title="Move freely around the room (F)">Free move</button><button class="btn small" id="frame">Fit view</button></div>
+    <div id="flypad" hidden>
+      <button data-k="KeyW" title="Forward" style="grid-area:f">&#9650;</button><button data-k="KeyA" title="Left" style="grid-area:l">&#9664;</button>
+      <button data-k="KeyS" title="Back" style="grid-area:b">&#9660;</button><button data-k="KeyD" title="Right" style="grid-area:r">&#9654;</button>
+      <button data-k="KeyE" title="Rise" style="grid-area:u">Up</button><button data-k="KeyQ" title="Lower" style="grid-area:d">Down</button>
+    </div>
+    <div id="loading">Loading 3D model…</div>
+  </div>
+
+  <aside id="panel">
+    <section>
+      <h3>Collection</h3>
+      <div class="chips" id="products"></div>
+    </section>
+    <section>
+      <h3>Start from a layout</h3>
+      <div class="chips" id="presets"></div>
+    </section>
+    <section>
+      <h3>Add modules <em id="count"></em></h3>
+      <div class="grid" id="catalog"></div>
+    </section>
+    <section>
+      <h3>Upholstery <em id="fabricName"></em></h3>
+      <div class="chips" id="fabrics"></div>
+    </section>
+    <section>
+      <div class="btnrow">
+        <button class="btn primary" id="share">Copy share link</button>
+        <button class="btn" id="shot">Save image</button>
+        <button class="btn" id="glb">Download 3D (.glb)</button>
+        <button class="btn" id="clear">Clear all</button>
+      </div>
+    </section>
+  </aside>
+</div>
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+/* ---------------- Catalog data ---------------- */
+// Module names come from the GLB nodes. "Left/right" is as you face the sofa.
+// A preset is a chain of modules from left to right, plus an optional piece in front.
+const PRODUCTS = {
+  davinci: {
+    name: 'Da Vinci', url: 'model/davinci.glb', rotStep: 90, colour: 'Beige',
+    modules: {
+      arm_right:  'Seat · arm on left',
+      armless:    'Armless seat',
+      arm_left:   'Seat · arm on right',
+      tray_right: 'Seat · tray on left',
+      tray_left:  'Seat · tray on right',
+      corner:     'Corner lounge',
+      ottoman:    'Ottoman',
+      console:    'Side console',
+    },
+    presets: [
+      { name: '3-seater',           chain: ['arm_right', 'armless', 'arm_left'] },
+      { name: '4-seater',           chain: ['arm_right', 'armless', 'armless', 'arm_left'] },
+      { name: 'Chaise sofa',        chain: ['arm_right', 'armless', 'arm_left'], front: ['ottoman', 'right'] },
+      { name: 'Lounge + trays',     chain: ['tray_right', 'armless', 'armless', 'tray_left'] },
+      { name: 'Loveseat + console', chain: ['arm_right', 'console', 'arm_left'] },
+    ],
+  },
+  bonbon: {
+    name: 'BonBon', url: 'model/bonbon.glb', rotStep: 15, colour: 'Beige',
+    modules: {
+      end_long_l:   'Long end · left',
+      end_long_r:   'Long end · right',
+      end_short_l:  'Short end · left',
+      end_short_r:  'Short end · right',
+      armless:      'Curved armless seat',
+      wedge:        'Wide curved seat',
+      coffee_table: 'Side table',
+      pouf:         'Round pouf',
+      curved_sofa:  'Curved sofa (one piece)',
+    },
+    presets: [
+      { name: 'Curved 3-seater', chain: ['end_long_l', 'armless', 'end_long_r'] },
+      { name: 'Grand curve',     chain: ['end_long_l', 'armless', 'armless', 'end_long_r'] },
+      { name: 'Wide curve',      chain: ['end_short_l', 'wedge', 'end_short_r'] },
+      { name: 'Loveseat',        chain: ['end_short_l', 'end_short_r'] },
+      { name: 'Curve with table', chain: ['end_long_l', 'armless', 'coffee_table', 'armless', 'end_long_r'] },
+      { name: 'Sofa + pouf',     chain: ['curved_sofa'], front: ['pouf', 'center'] },
+    ],
+  },
+};
+let product = 'davinci';
+const P = () => PRODUCTS[product];
+// Texture only: colours come from the materials in the model file (the FBX).
+// "repeat" = texture tiles per metre.
+const FABRICS = {
+  linen:   { label: 'Linen',   ns: 0.55, rough: 0.92, sheen: 0.15, sheenRough: 0.8,  repeat: 8 },
+  boucle:  { label: 'Bouclé',  ns: 1.0,  rough: 0.98, sheen: 0.2,  sheenRough: 0.9,  repeat: 5 },
+  velvet:  { label: 'Velvet',  ns: 0.15, rough: 0.72, sheen: 0.6,  sheenRough: 0.35, repeat: 6 },
+  leather: { label: 'Leather', ns: 0.4,  rough: 0.5,  sheen: 0.0,  sheenRough: 0.5,  repeat: 3, clearcoat: 0.15 },
+};
+const state = { fabric: 'linen' };
+
+/* ---------------- Renderer / scene ---------------- */
+const canvas = document.getElementById('c');
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Neutral tone mapping keeps the model file's colours true (ACES washed the beige out to off-white)
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#efebe5');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
+camera.position.set(2.2, 2.6, 5.2);
+
+const sun = new THREE.DirectionalLight(0xffffff, 0.95);
+sun.position.set(2.5, 6, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 20 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0xd9cfc3, 0.25));
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.16 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const sofa = new THREE.Group();
+scene.add(sofa);
+
+// selection footprint
+const selFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({ color: '#b8693a', transparent: true, opacity: 0.14, depthWrite: false }));
+selFill.rotation.x = -Math.PI / 2;
+const selLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(
+  [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]].map(([x, y]) => new THREE.Vector3(x, y, 0))),
+  new THREE.LineBasicMaterial({ color: '#b8693a' }));
+selLine.rotation.x = -Math.PI / 2;
+const selMarker = new THREE.Group();
+selMarker.add(selFill, selLine);
+selMarker.visible = false;
+scene.add(selMarker);
+
+/* ---------------- Procedural textures (no image files needed) ---------------- */
+function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function noiseGrid(g, seed) {
+  const r = rng(seed), a = new Float32Array(g * g).map(() => r());
+  const at = (x, y) => a[((y % g + g) % g) * g + ((x % g + g) % g)];
+  return (x, y) => {
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a0 = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
+    const a1 = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+    return a0 + (a1 - a0) * sy;
+  };
+}
+function fbm(N, grids, seed) {
+  const ns = grids.map((g, i) => [noiseGrid(g, seed + i * 101), g]);
+  return (x, y) => { let v = 0, amp = 1, tot = 0;
+    for (const [n, g] of ns) { v += n(x / N * g, y / N * g) * amp; tot += amp; amp *= 0.5; }
+    return v / tot; };
+}
+function canvasTex(c, srgb) {
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function normalFromHeight(N, h, strength) {
+  const H = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = h(x, y);
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(N, N);
+  const at = (x, y) => H[((y + N) % N) * N + ((x + N) % N)];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let nx = (at(x - 1, y) - at(x + 1, y)) * strength, ny = (at(x, y + 1) - at(x, y - 1)) * strength, nz = 1;
+    const l = Math.hypot(nx, ny, nz); const i = (y * N + x) * 4;
+    img.data[i] = (nx / l * .5 + .5) * 255; img.data[i + 1] = (ny / l * .5 + .5) * 255;
+    img.data[i + 2] = (nz / l * .5 + .5) * 255; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvasTex(c, false);
+}
+const texCache = {};
+function fabricNormal(kind) {
+  if (texCache[kind]) return texCache[kind];
+  const N = 512;
+  let t;
+  if (kind === 'linen') {
+    const slub = fbm(N, [8, 32, 64], 7), p = 8;
+    t = normalFromHeight(N, (x, y) => {
+      const over = (Math.floor(x / p) + Math.floor(y / p)) & 1;
+      const f = over ? ((y % p) + 0.5) / p : ((x % p) + 0.5) / p;
+      return Math.sin(Math.PI * f) * (0.7 + 0.6 * slub(x, y));
+    }, 2.2);
+  } else if (kind === 'boucle') {
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, N, N);
+    const r = rng(42); ctx.lineCap = 'round';
+    for (let i = 0; i < 5200; i++) {
+      const x = r() * N, y = r() * N, rad = 2.5 + r() * 4.5, a = r() * 6.28;
+      ctx.strokeStyle = `rgba(255,255,255,${0.25 + r() * 0.35})`; ctx.lineWidth = 1.5 + r() * 1.5;
+      for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+        ctx.beginPath(); ctx.arc(x + ox, y + oy, rad, a, a + 4 + r() * 2); ctx.stroke();
+      }
+    }
+    const d = ctx.getImageData(0, 0, N, N).data;
+    t = normalFromHeight(N, (x, y) => d[(y * N + x) * 4] / 255, 3.0);
+  } else if (kind === 'velvet') {
+    const n = fbm(N, [16, 64, 128], 3);
+    t = normalFromHeight(N, (x, y) => n(x, y), 4);
+  } else {
+    const n = fbm(N, [12, 24, 48, 96], 11);
+    t = normalFromHeight(N, (x, y) => Math.pow(1 - Math.abs(2 * n(x, y) - 1), 3), 5);
+  }
+  return (texCache[kind] = t);
+}
+// Walnut grain: the FBX names this material "Walnut", but its wood image wasn't saved inside the file
+function walnutTexture() {
+  const N = 512, warp = fbm(N, [4, 8, 16], 21), fine = fbm(N, [64, 128], 5);
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(N, N);
+  const dark = [62, 40, 28], light = [112, 78, 54];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const g = 0.5 + 0.5 * Math.sin((y / N * 22 + warp(x, y) * 7) * Math.PI * 2);
+    const k = Math.min(1, Math.max(0, Math.pow(g, 2.2) * 0.85 + fine(x, y) * 0.3));
+    const i = (y * N + x) * 4;
+    for (let ch = 0; ch < 3; ch++) img.data[i + ch] = dark[ch] + (light[ch] - dark[ch]) * k;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvasTex(c, true);
+}
+const woodMat = new THREE.MeshStandardMaterial({ name: 'Wood', map: walnutTexture(), roughness: 0.55 });
+/* ---------------- Materials ----------------
+   Fabric: one shared material whose colour is taken from the model file; only its texture changes.
+   Wood, metal and console top: kept exactly as they are in the model file. */
+const fabricMat = new THREE.MeshPhysicalMaterial({ name: 'Fabric' });
+
+function applyMaterials() {
+  const f = FABRICS[state.fabric], tex = fabricNormal(state.fabric);
+  tex.repeat.set(f.repeat, f.repeat);
+  Object.assign(fabricMat, { normalMap: tex, roughness: f.rough, sheen: f.sheen, sheenRoughness: f.sheenRough,
+    clearcoat: f.clearcoat || 0, clearcoatRoughness: 0.6 });
+  fabricMat.normalScale.set(f.ns, f.ns);
+  const fileFabric = loaded[product]?.fileFabric;
+  if (fileFabric) { fabricMat.color.copy(fileFabric.color); fabricMat.sheenColor.copy(fileFabric.color); }
+  fabricMat.needsUpdate = true;
+  const fn = document.getElementById('fabricName');   // texture + the colour from the model file
+  fn.textContent = fileFabric ? `${f.label} · ${P().colour}` : f.label;
+  fn.style.setProperty('--sw', '#' + fabricMat.color.getHexString(THREE.SRGBColorSpace));
+  saveSoon();
+}
+
+/* ---------------- Modules ---------------- */
+const loaded = {};          // product -> { protos, thumbs, fileFabric }
+let protos = {};            // type -> { obj, size, joints }  (current product)
+let selected = null;
+const DEG = Math.PI / 180;
+
+function addModule(type, x = 0, z = 0, rot = 0) {
+  const p = protos[type]; if (!p) return null;
+  const obj = p.obj.clone();
+  obj.position.set(x, 0, z);
+  obj.rotation.y = rot * DEG;
+  obj.userData = { type, rot };
+  sofa.add(obj);
+  return obj;
+}
+function setRot(obj, deg) { obj.userData.rot = ((Math.round(deg * 10) / 10) % 360 + 360) % 360; obj.rotation.y = obj.userData.rot * DEG; }
+function boxOf(obj) { obj.updateMatrixWorld(true); return new THREE.Box3().setFromObject(obj); }
+
+// Joints: the straight side where a module meets its neighbour, measured from the model in Blender.
+// Stored per module as [backX, backZ, frontX, frontZ] in the module's own coordinates.
+function jointWorld(obj, side) {
+  const j = protos[obj.userData.type]?.joints?.[side]; if (!j) return null;
+  const c = Math.cos(obj.rotation.y), s = Math.sin(obj.rotation.y);
+  const tf = (x, z) => new THREE.Vector2(obj.position.x + x * c + z * s, obj.position.z - x * s + z * c);
+  return { back: tf(j[0], j[1]), front: tf(j[2], j[3]) };
+}
+// Where obj would sit (rotation in degrees + position) with its `side` joint against `target`
+function jointPose(obj, side, target) {
+  const j = protos[obj.userData.type].joints[side];
+  const dA = target.front.clone().sub(target.back);
+  const th = Math.atan2(dA.x, dA.y) - Math.atan2(j[2] - j[0], j[3] - j[1]);
+  const c = Math.cos(th), s = Math.sin(th);
+  return { rot: th / DEG, x: target.back.x - (j[0] * c + j[1] * s), z: target.back.y - (-j[0] * s + j[1] * c) };
+}
+function alignJoint(obj, side, target) {
+  const p = jointPose(obj, side, target);
+  setRot(obj, p.rot); obj.position.set(p.x, 0, p.z);
+}
+function chainLayout(types) {
+  const placed = [];
+  for (const t of types) {
+    const prev = placed[placed.length - 1], o = addModule(t);
+    const tgt = prev && jointWorld(prev, 'R');
+    if (tgt && protos[t].joints?.L) alignJoint(o, 'L', tgt);
+    else if (prev) { const b = boxOf(prev); o.position.set(b.max.x + protos[t].size.x / 2, 0, prev.position.z); }
+    placed.push(o);
+  }
+  const c = new THREE.Box3().setFromObject(sofa).getCenter(new THREE.Vector3());
+  for (const o of placed) { o.position.x -= c.x; o.position.z -= c.z; }
+  return placed;
+}
+function loadPreset(p) {
+  select(null); sofa.clear();
+  const row = chainLayout(p.chain);
+  if (p.front) {
+    const [type, at] = p.front, s = protos[type].size, b = new THREE.Box3().setFromObject(sofa);
+    const end = boxOf(at === 'left' ? row[0] : row[row.length - 1]);
+    const x = at === 'center' ? (b.min.x + b.max.x) / 2 : at === 'left' ? end.min.x + s.x / 2 : end.max.x - s.x / 2;
+    addModule(type, x, (at === 'center' ? b.max.z + 0.35 : end.max.z) + s.z / 2);
+  }
+  changed(); frameAll();
+}
+
+/* ---------------- Footprints & overlap ----------------
+   Each module's footprint is its outline seen from above (convex hull), pulled in by a few cm so
+   pieces that merely touch don't count as overlapping. Snapping only goes to spots where the
+   footprint doesn't overlap any other piece. */
+const MARGIN = 0.04;
+function computeFootprint(node) {
+  const pts = [], v = new THREE.Vector3();
+  node.updateMatrixWorld(true);
+  node.traverse(o => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pts.push([v.x, v.z]); }
+  });
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo.at(-2), lo.at(-1), p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cross(up.at(-2), up.at(-1), p) <= 0) up.pop(); up.push(p); }
+  let h = lo.slice(0, -1).concat(up.slice(0, -1));
+  const step = Math.ceil(h.length / 40); h = h.filter((_, i) => i % step === 0);   // keep it light: ≤ 40 corners
+  const cx = h.reduce((s, p) => s + p[0], 0) / h.length, cz = h.reduce((s, p) => s + p[1], 0) / h.length;
+  return h.map(([x, z]) => { const d = Math.hypot(x - cx, z - cz); return d > MARGIN ? [x - (x - cx) / d * MARGIN, z - (z - cz) / d * MARGIN] : [x, z]; });
+}
+function footprintAt(type, rotDeg, px, pz) {
+  const c = Math.cos(rotDeg * DEG), s = Math.sin(rotDeg * DEG);
+  return protos[type].footprint.map(([x, z]) => [px + x * c + z * s, pz - x * s + z * c]);
+}
+function polysOverlap(A, B) {
+  for (const P of [A, B]) for (let i = 0; i < P.length; i++) {
+    const [x1, z1] = P[i], [x2, z2] = P[(i + 1) % P.length], nx = z2 - z1, nz = x1 - x2;
+    let aMin = Infinity, aMax = -Infinity, bMin = Infinity, bMax = -Infinity;
+    for (const [x, z] of A) { const d = x * nx + z * nz; if (d < aMin) aMin = d; if (d > aMax) aMax = d; }
+    for (const [x, z] of B) { const d = x * nx + z * nz; if (d < bMin) bMin = d; if (d > bMax) bMax = d; }
+    if (aMax <= bMin || bMax <= aMin) return false;   // found a gap: no overlap
+  }
+  return true;
+}
+// Would `obj` overlap any other piece if placed at this pose?
+function collides(obj, rotDeg, px, pz) {
+  const mine = footprintAt(obj.userData.type, rotDeg, px, pz);
+  return sofa.children.some(o => o !== obj &&
+    polysOverlap(mine, footprintAt(o.userData.type, o.userData.rot, o.position.x, o.position.z)));
+}
+
+// If a piece was dropped on top of another, slide it to the nearest free spot (searching outward), then snap.
+function settle(obj) {
+  const { x, z } = obj.position, rot = obj.userData.rot;
+  if (!collides(obj, rot, x, z)) return;
+  for (let r = 0.05; r <= 3; r += 0.05)
+    for (let k = 0; k < 24; k++) {
+      const a = k / 24 * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (!collides(obj, rot, px, pz)) { obj.position.set(px, 0, pz); snap(obj); return; }
+    }
+}
+
+/* ---------------- Snapping ---------------- */
+const SNAP = 0.2, JOINT_SNAP = 0.45;
+function snapJoint(obj) {
+  const options = [];
+  for (const o of sofa.children) {
+    if (o === obj) continue;
+    for (const [mine, theirs] of [['L', 'R'], ['R', 'L']]) {
+      const b = jointWorld(o, theirs);
+      if (!b || !protos[obj.userData.type]?.joints?.[mine]) continue;
+      const p = jointPose(obj, mine, b);   // compare against where it would snap to, so its current angle doesn't matter
+      const d = Math.hypot(p.x - obj.position.x, p.z - obj.position.z);
+      if (d < JOINT_SNAP) options.push({ d, p });
+    }
+  }
+  // nearest free joint: skip any where the piece would overlap something (e.g. that side is already taken)
+  const best = options.sort((a, b) => a.d - b.d).find(({ p }) => !collides(obj, p.rot, p.x, p.z));
+  if (best) { setRot(obj, best.p.rot); obj.position.set(best.p.x, 0, best.p.z); }
+  return !!best;
+}
+function snap(obj) {
+  if (snapJoint(obj)) return;
+  const b = boxOf(obj);
+  const xs = [], zs = [];
+  for (const o of sofa.children) {
+    if (o === obj) continue;
+    const ob = boxOf(o);
+    const zNear = b.min.z < ob.max.z + 0.3 && b.max.z > ob.min.z - 0.3;
+    const xNear = b.min.x < ob.max.x + 0.3 && b.max.x > ob.min.x - 0.3;
+    if (zNear) for (const d of [ob.max.x - b.min.x, ob.min.x - b.max.x, ob.min.x - b.min.x, ob.max.x - b.max.x]) if (Math.abs(d) < SNAP) xs.push(d);
+    if (xNear) for (const d of [ob.max.z - b.min.z, ob.min.z - b.max.z, ob.min.z - b.min.z, ob.max.z - b.max.z]) if (Math.abs(d) < SNAP) zs.push(d);
+  }
+  if (!xs.length && !zs.length) return;
+  // try snap offsets nearest-first (0 = don't snap on that axis); take the first that doesn't overlap
+  const byDist = a => [...new Set(a)].sort((p, q) => Math.abs(p) - Math.abs(q)).concat(0);
+  const combos = [];
+  for (const dx of byDist(xs)) for (const dz of byDist(zs)) combos.push([dx, dz]);
+  combos.sort((p, q) => (p[0] === 0 && p[1] === 0) - (q[0] === 0 && q[1] === 0) || Math.abs(p[0]) + Math.abs(p[1]) - Math.abs(q[0]) - Math.abs(q[1]));
+  const ok = combos.find(([dx, dz]) => !(dx === 0 && dz === 0) && !collides(obj, obj.userData.rot, obj.position.x + dx, obj.position.z + dz));
+  if (ok) { obj.position.x += ok[0]; obj.position.z += ok[1]; }
+}
+
+/* ---------------- Selection & editing ---------------- */
+const toolbar = document.getElementById('toolbar');
+function select(obj) { selected = obj; selMarker.visible = !!obj; toolbar.hidden = !obj; }
+function rotateSel(dir) {
+  if (!selected) return;
+  setRot(selected, selected.userData.rot + dir * P().rotStep);
+  if (!protos[selected.userData.type].joints?.L && !protos[selected.userData.type].joints?.R) snap(selected);
+  settle(selected);
+  changed();
+}
+function duplicateSel() {
+  if (!selected) return;
+  const b = boxOf(selected);
+  const o = addModule(selected.userData.type, 0, selected.position.z, selected.userData.rot);
+  const w = boxOf(o).getSize(new THREE.Vector3()).x;
+  o.position.x = b.max.x + w / 2; snap(o); settle(o); select(o); changed();
+}
+function deleteSel() { if (!selected) return; sofa.remove(selected); select(null); changed(); }
+toolbar.addEventListener('click', e => {
+  const act = e.target.closest('button')?.dataset.act;
+  ({ rotl: () => rotateSel(1), rotr: () => rotateSel(-1), dup: duplicateSel, del: deleteSel })[act]?.();
+});
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'r' || e.key === 'R') rotateSel(e.shiftKey ? 1 : -1);
+  else if (e.key === 'Delete' || e.key === 'Backspace') { deleteSel(); e.preventDefault(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { duplicateSel(); e.preventDefault(); }
+  else if (e.key === 'Escape') select(null);
+});
+
+/* ---------------- Pointer: pick & drag (registered before OrbitControls) ---------------- */
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let drag = null, downAt = null;
+function setNdc(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); raycaster.setFromCamera(ndc, camera); }
+function pickModule(e) {
+  setNdc(e);
+  const hit = raycaster.intersectObjects(sofa.children, true)[0];
+  if (!hit) return null;
+  let o = hit.object; while (o.parent !== sofa) o = o.parent;
+  return o;
+}
+let fly = false, look = null;          // free-move mode; `look` = drag-to-look in progress
+canvas.addEventListener('pointerdown', e => {
+  downAt = [e.clientX, e.clientY];
+  if (e.button !== 0) return;
+  const o = pickModule(e);
+  if (!o) {
+    if (fly) { look = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); }
+    return;
+  }
+  select(o);
+  const p = raycaster.ray.intersectPlane(dragPlane, new THREE.Vector3());
+  drag = { obj: o, offset: p.sub(o.position), id: e.pointerId };
+  controls.enabled = false;
+  canvas.setPointerCapture(e.pointerId);
+  canvas.style.cursor = 'grabbing';
+});
+const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+canvas.addEventListener('pointermove', e => {
+  if (look) {   // free move: turn the camera's head
+    lookEuler.setFromQuaternion(camera.quaternion);
+    lookEuler.y -= (e.clientX - look[0]) * 0.0035;
+    lookEuler.x = THREE.MathUtils.clamp(lookEuler.x - (e.clientY - look[1]) * 0.0035, -1.55, 1.55);
+    lookEuler.z = 0;
+    camera.quaternion.setFromEuler(lookEuler);
+    look = [e.clientX, e.clientY];
+    return;
+  }
+  if (drag) {
+    setNdc(e);
+    const p = raycaster.ray.intersectPlane(dragPlane, new THREE.Vector3());
+    if (!p) return;
+    drag.obj.position.set(p.x - drag.offset.x, 0, p.z - drag.offset.z);
+    snap(drag.obj); updateDims();
+  } else if (e.buttons === 0) {
+    canvas.style.cursor = pickModule(e) ? 'grab' : '';
+  }
+});
+canvas.addEventListener('pointerup', e => {
+  look = null;
+  if (drag) { settle(drag.obj); drag = null; controls.enabled = !fly; canvas.style.cursor = 'grab'; changed(); return; }
+  if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4 && e.button === 0) select(null);
+});
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.95; // allows looking up at the underside
+controls.minDistance = 1.2; controls.maxDistance = 14;
+controls.target.set(0, 0.35, 0);
+controls.zoomToCursor = true;   // scrolling zooms towards whatever is under the mouse, not the fixed centre
+
+/* ---------------- Free move (fly around the room) ----------------
+   Drag empty space to look around · W A S D / arrows to move · Q / E down / up · Shift = faster · scroll = forward/back */
+const flyBtn = document.getElementById('fly'), hintEl = document.getElementById('hint');
+const ORBIT_HINT = hintEl.textContent;
+const keys = new Set();
+function setFly(on) {
+  fly = on; controls.enabled = !on; camAnim = null; look = null; keys.clear();
+  flyBtn.classList.toggle('on', on); flypad.hidden = !on;
+  flyBtn.textContent = on ? 'Exit free move' : 'Free move';
+  hintEl.textContent = on
+    ? 'Free move · W A S D or arrows to move · Q / E down / up · Shift = faster · drag to look · scroll to go forward'
+    : ORBIT_HINT;
+  if (!on) {
+    // orbit around wherever you were looking: the spot on the floor ahead, or 3 m in front
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const t = THREE.MathUtils.clamp(dir.y < -0.05 && camera.position.y > 0 ? -camera.position.y / dir.y : 3, 0.5, 12);
+    controls.target.copy(camera.position).addScaledVector(dir, t);
+    controls.update();
+  }
+}
+flyBtn.onclick = () => { setFly(!fly); canvas.focus(); };
+const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) { setFly(!fly); return; }
+  if (!fly || e.ctrlKey || e.metaKey || !MOVE_KEYS.has(e.code)) return;
+  keys.add(e.code); e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+const flypad = document.getElementById('flypad');
+for (const b of flypad.children) {
+  const up = () => { keys.delete(b.dataset.k); b.classList.remove('on'); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(b.dataset.k); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch {} });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+addEventListener('blur', () => keys.clear());
+canvas.addEventListener('wheel', e => {
+  if (!fly) return;
+  e.preventDefault();
+  camera.position.addScaledVector(camera.getWorldDirection(new THREE.Vector3()), -e.deltaY * 0.0025);
+}, { passive: false });
+const fwd = new THREE.Vector3(), side = new THREE.Vector3();
+function flyStep(dt) {
+  if (!fly || !keys.size) return;
+  const has = (...k) => k.some(c => keys.has(c));
+  const speed = (has('ShiftLeft', 'ShiftRight') ? 4.5 : 1.8) * dt;   // metres per second
+  camera.getWorldDirection(fwd); fwd.y = 0;
+  if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0);
+  fwd.normalize(); side.crossVectors(fwd, camera.up).normalize();
+  if (has('KeyW', 'ArrowUp')) camera.position.addScaledVector(fwd, speed);
+  if (has('KeyS', 'ArrowDown')) camera.position.addScaledVector(fwd, -speed);
+  if (has('KeyD', 'ArrowRight')) camera.position.addScaledVector(side, speed);
+  if (has('KeyA', 'ArrowLeft')) camera.position.addScaledVector(side, -speed);
+  if (has('KeyE')) camera.position.y += speed;
+  if (has('KeyQ')) camera.position.y -= speed;
+}
+
+/* ---------------- Camera framing ---------------- */
+let camAnim = null;
+function frameAll(dir = new THREE.Vector3(0.38, 0.5, 1)) {
+  const b = new THREE.Box3().setFromObject(sofa); if (b.isEmpty()) return;
+  if (fly) setFly(false);
+  const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+  const radius = Math.max(Math.hypot(s.x, s.z) / 2, 0.8);
+  const vfov = THREE.MathUtils.degToRad(camera.fov);
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  const dist = radius * 1.15 / Math.sin(Math.min(vfov, hfov) / 2);
+  const target = new THREE.Vector3(c.x, 0.32, c.z);
+  const pos = target.clone().add(dir.clone().normalize().multiplyScalar(dist));
+  camAnim = { t0: performance.now(), fromP: camera.position.clone(), fromT: controls.target.clone(), toP: pos, toT: target };
+}
+document.getElementById('frame').onclick = () => frameAll();
+/* ---------------- HUD ---------------- */
+const dimsEl = document.getElementById('dims'), countEl = document.getElementById('count');
+function updateDims() {
+  const n = sofa.children.length;
+  countEl.textContent = n ? `${n} in layout` : '';
+  if (!n) { dimsEl.textContent = 'Empty · add a module'; return; }
+  const s = new THREE.Box3().setFromObject(sofa).getSize(new THREE.Vector3());
+  dimsEl.textContent = `W ${Math.round(s.x * 100)} × D ${Math.round(s.z * 100)} × H ${Math.round(s.y * 100)} cm`;
+}
+function changed() { updateDims(); saveSoon(); }
+
+/* ---------------- Share link (state stored in URL, no server needed) ---------------- */
+let saveT;
+function saveSoon() { clearTimeout(saveT); saveT = setTimeout(save, 250); }
+function save() {
+  const m = sofa.children.map(o => [o.userData.type, Math.round(o.position.x * 100), Math.round(o.position.z * 100), o.userData.rot]);
+  history.replaceState(null, '', '#' + btoa(JSON.stringify({ p: product, m, f: state.fabric })));
+}
+function readHash() {
+  try {
+    const d = JSON.parse(atob(location.hash.slice(1)));
+    if (FABRICS[d.f]) state.fabric = d.f;
+    return PRODUCTS[d.p] && Array.isArray(d.m) ? d : null;
+  } catch { return null; }
+}
+
+/* ---------------- Panel UI ---------------- */
+function chips(el, items, key) {
+  el.innerHTML = '';
+  for (const [id, label] of items) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (state[key] === id ? ' on' : ''); b.textContent = label;
+    b.onclick = () => { state[key] = id; [...el.children].forEach(c => c.classList.toggle('on', c === b)); applyMaterials(); };
+    el.appendChild(b);
+  }
+}
+function buildPanel() {
+  chips(document.getElementById('fabrics'), Object.entries(FABRICS).map(([k, v]) => [k, v.label]), 'fabric');
+  const prod = document.getElementById('products');
+  for (const [id, p] of Object.entries(PRODUCTS)) {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = p.name; b.dataset.id = id;
+    b.onclick = () => { if (id !== product) switchProduct(id); };
+    prod.appendChild(b);
+  }
+}
+function buildPresets() {
+  const pre = document.getElementById('presets'); pre.innerHTML = '';
+  for (const p of P().presets) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = p.name; b.onclick = () => loadPreset(p); pre.appendChild(b); }
+}
+function buildCatalog(thumbs) {
+  const cat = document.getElementById('catalog'); cat.innerHTML = '';
+  for (const [type, label] of Object.entries(P().modules)) {
+    if (!protos[type]) continue;
+    const s = protos[type].size, b = document.createElement('button'); b.className = 'card';
+    b.innerHTML = `<img alt="" src="${thumbs[type]}"><b>${label}</b><small>${Math.round(s.x * 100)} × ${Math.round(s.z * 100)} cm</small>`;
+    b.onclick = () => {
+      const bb = new THREE.Box3().setFromObject(sofa);
+      const o = addModule(type, bb.isEmpty() ? 0 : bb.max.x + s.x / 2 + 0.25, bb.isEmpty() ? 0 : (bb.min.z + s.z / 2));
+      snapJoint(o); settle(o); select(o); changed(); frameAll();
+    };
+    cat.appendChild(b);
+  }
+}
+function makeThumbs(protos) {
+  const W = 220, H = 160, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setSize(W, H); r.toneMapping = THREE.NeutralToneMapping;
+  const s = new THREE.Scene(), pm = new THREE.PMREMGenerator(r);
+  s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.5;   // same light level as the main view, so colours match
+  const l = new THREE.DirectionalLight(0xffffff, 1.0); l.position.set(2, 5, 4); s.add(l);
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 50), out = {};
+  for (const [type, p] of Object.entries(protos)) {
+    const o = p.obj.clone(); s.add(o);
+    const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), rad = b.getSize(new THREE.Vector3()).length() / 2;
+    cam.position.copy(c).add(new THREE.Vector3(0.55, 0.55, 1).normalize().multiplyScalar(rad / Math.sin(THREE.MathUtils.degToRad(15)) * 0.95));
+    cam.lookAt(c); r.render(s, cam); out[type] = r.domElement.toDataURL('image/png'); s.remove(o);
+  }
+  pm.dispose(); r.dispose(); r.forceContextLoss();
+  return out;
+}
+
+/* ---------------- Actions ---------------- */
+const toast = msg => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); };
+function download(href, name) { const a = document.createElement('a'); a.href = href; a.download = name; a.click(); }
+// A link to a file on someone's own computer can't be shared, so hide the button there
+if (location.protocol === 'file:') document.getElementById('share').remove();
+else document.getElementById('share').onclick = async () => {
+  save();
+  try { await navigator.clipboard.writeText(location.href); toast('Link copied: it opens this exact design'); }
+  catch { prompt('Copy this link:', location.href); }
+};
+document.getElementById('shot').onclick = () => {
+  const vis = selMarker.visible; selMarker.visible = false; renderer.render(scene, camera);
+  download(canvas.toDataURL('image/png'), `${product}-sofa.png`); selMarker.visible = vis;
+};
+document.getElementById('glb').onclick = () => {
+  new GLTFExporter().parse(sofa, buf => download(URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' })), `${product}-sofa.glb`),
+    err => toast('Export failed: ' + err.message), { binary: true });
+};
+document.getElementById('clear').onclick = () => { select(null); sofa.clear(); changed(); };
+
+/* ---------------- Load model ---------------- */
+const loadingEl = document.getElementById('loading');
+const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+const gltfLoader = new GLTFLoader().setDRACOLoader(draco);
+async function loadProduct(id) {
+  if (loaded[id]) return loaded[id];
+  const gltf = await gltfLoader.loadAsync(PRODUCTS[id].url, xhr => {
+    if (xhr.total) loadingEl.textContent = `Loading ${PRODUCTS[id].name}… ${Math.round(xhr.loaded / xhr.total * 100)}%`;
+  });
+  const pr = {}; let fileFabric = null;
+  for (const node of [...gltf.scene.children]) {
+    node.position.set(0, 0, 0); node.rotation.set(0, 0, 0); node.updateMatrixWorld(true);
+    node.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      if (o.material.name.startsWith('Fabric')) { fileFabric ??= o.material; o.material = fabricMat; }
+      else if (o.material.name.startsWith('Wood')) o.material = woodMat;
+    });
+    const joints = node.userData.joints ? JSON.parse(node.userData.joints) : null;
+    pr[node.name] = { obj: node, size: new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()), joints,
+                      footprint: computeFootprint(node) };
+  }
+  return (loaded[id] = { protos: pr, fileFabric, thumbs: null });
+}
+async function switchProduct(id, saved) {
+  loadingEl.textContent = `Loading ${PRODUCTS[id].name}…`; loadingEl.classList.remove('done');
+  try {
+    const L = await loadProduct(id);
+    product = id; protos = L.protos;
+    applyMaterials();
+    L.thumbs ??= makeThumbs(protos);
+    select(null); sofa.clear();
+    if (saved) for (const [t, x, z, r] of saved.m) addModule(t, x / 100, z / 100, +r || 0);
+    if (!sofa.children.length) loadPreset(P().presets[0]);
+    document.getElementById('title').textContent = P().name;
+    document.title = `${P().name} Modular Sofa · 3D Configurator`;
+    document.querySelectorAll('#products .chip').forEach(c => c.classList.toggle('on', c.dataset.id === id));
+    buildPresets(); buildCatalog(L.thumbs);
+    changed(); frameAll();
+    loadingEl.classList.add('done');
+  } catch (err) {
+    loadingEl.textContent = 'Could not load the model: open this page through a web server, not as a file.'; console.error(err);
+  }
+}
+buildPanel();
+const saved = readHash();
+switchProduct(saved ? saved.p : 'davinci', saved);
+
+/* ---------------- Loop ---------------- */
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize();
+const tmpBox = new THREE.Box3(), tmpV = new THREE.Vector3();
+let lastNow = performance.now();
+renderer.setAnimationLoop(now => {
+  flyStep(Math.min((now - lastNow) / 1000, 0.1)); lastNow = now;
+  if (camAnim) {
+    const k = Math.min((now - camAnim.t0) / 700, 1), e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fromP, camAnim.toP, e);
+    controls.target.lerpVectors(camAnim.fromT, camAnim.toT, e);
+    if (k === 1) camAnim = null;
+  }
+  if (!fly) controls.update();
+  if (selected) {
+    tmpBox.setFromObject(selected);
+    const c = tmpBox.getCenter(tmpV), s = tmpBox.getSize(new THREE.Vector3());
+    selMarker.position.set(c.x, 0.003, c.z); selMarker.scale.set(s.x + 0.06, 1, s.z + 0.06);
+    const p = new THREE.Vector3(c.x, tmpBox.max.y, c.z).project(camera);
+    toolbar.style.left = `${(p.x * .5 + .5) * stage.clientWidth}px`;
+    toolbar.style.top = `${(-p.y * .5 + .5) * stage.clientHeight}px`;
+    toolbar.style.visibility = p.z < 1 ? '' : 'hidden';   // module behind the camera
+  }
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
