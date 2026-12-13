@@ -1,0 +1,13 @@
+{
+  "name": "sofa-configurator",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "node build-dist.js",
+    "deploy": "node build-dist.js && wrangler pages deploy dist --project-name sofa-configurator --branch main"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "wrangler": "^4.173.1"
+  }
+}

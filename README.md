@@ -25,7 +25,9 @@ No server code or database is needed. On a website, "Copy share link" saves the 
   Each curved module carries its joint edges (measured in Blender), so pieces snap together along the curve.
   The upholstered pieces have a dark dust cover underneath (added in Blender; the source shells were open).
 - `manifest.webmanifest`, `icon-192.png`, `icon-512.png`: let phones save the page as a home-screen app
-- `build-single.js`: rebuilds the single shareable file after changes (`node build-single.js`)
+- `build-dist.js`: `npm run build` makes `dist/` (the website, code minified and scrambled) and the single shareable file `../Sofa Configurator 3D.html`
+- `npm run deploy`: builds and publishes `dist/` to Cloudflare Pages (run `npx wrangler login` once first). Run `npm install` once after cloning.
+- Only the scrambled build is ever published. This repository is private: keep it that way. See `LICENSE` (all rights reserved).
 - `serve.js`: local preview (`node serve.js`, then http://localhost:8080)
 
 ## Moving around
