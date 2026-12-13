@@ -499,6 +499,17 @@ function settle(obj) {
     }
 }
 
+// While dragging: other pieces are solid. Move towards (tx, tz); if that spot is taken, slide along
+// whichever axis is still free, otherwise stop flush against the piece in the way.
+function moveBlocked(obj, tx, tz) {
+  const x0 = obj.position.x, z0 = obj.position.z, rot = obj.userData.rot;
+  if (!collides(obj, rot, tx, tz) || collides(obj, rot, x0, z0)) return obj.position.set(tx, 0, tz);
+  for (const [x, z] of [[tx, z0], [x0, tz]]) if (!collides(obj, rot, x, z)) return obj.position.set(x, 0, z);
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (collides(obj, rot, x0 + (tx - x0) * m, z0 + (tz - z0) * m)) hi = m; else lo = m; }
+  obj.position.set(x0 + (tx - x0) * lo, 0, z0 + (tz - z0) * lo);
+}
+
 /* ---------------- Snapping ---------------- */
 const SNAP = 0.2, JOINT_SNAP = 0.45;
 function snapJoint(obj) {
@@ -613,7 +624,7 @@ canvas.addEventListener('pointermove', e => {
     setNdc(e);
     const p = raycaster.ray.intersectPlane(dragPlane, new THREE.Vector3());
     if (!p) return;
-    drag.obj.position.set(p.x - drag.offset.x, 0, p.z - drag.offset.z);
+    moveBlocked(drag.obj, p.x - drag.offset.x, p.z - drag.offset.z);
     snap(drag.obj); updateDims();
   } else if (e.buttons === 0) {
     canvas.style.cursor = pickModule(e) ? 'grab' : '';
