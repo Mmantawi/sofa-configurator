@@ -872,10 +872,27 @@ async function switchProduct(id, saved) {
     buildPresets(); buildCatalog(L.thumbs);
     changed(); frameAll();
     loadingEl.classList.add('done');
+    if (!viewerReady) notifyReady();
   } catch (err) {
     loadingEl.textContent = 'Could not load the model: open this page through a web server, not as a file.'; console.error(err);
   }
 }
+/* ---------------- Embedding (iframe on the shop's site) ----------------
+   Tells the page that embeds this viewer that it's ready: {source:'texio', v:1, type:'ready'}.
+   Only these sites get the message; a message aimed at another site is dropped by the browser. */
+const EMBED_ORIGINS = ['https://www.saloniegypt.com', 'https://saloniegypt.com'];
+let viewerReady = false;
+function postToParent(msg) {
+  if (window.parent === window) return;   // not inside an iframe
+  for (const o of EMBED_ORIGINS) try { window.parent.postMessage(msg, o); } catch {}
+}
+function notifyReady() { viewerReady = true; postToParent({ source: 'texio', v: 1, type: 'ready' }); }
+// If the parent asks later (e.g. its listener started after we loaded), answer again
+addEventListener('message', e => {
+  if (EMBED_ORIGINS.includes(e.origin) && e.data?.source === 'texio' && viewerReady)
+    postToParent({ source: 'texio', v: 1, type: 'ready' });
+});
+
 buildPanel();
 const saved = readHash();
 switchProduct(saved ? saved.p : 'davinci', saved);
